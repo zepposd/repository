@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Καταλογογράφος Κειμένου Φωτογραφιών</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- XLSX library for Excel export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* Custom scrollbar for webkit browsers */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937; /* bg-gray-800 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4f46e5; /* bg-indigo-600 */
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4338ca; /* bg-indigo-700 */
+        }
+        /* Custom styles for mind map tree view */
+        .mindmap-tree ul {
+            padding-top: 20px;
+            position: relative;
+            transition: all 0.5s;
+        }
+        .mindmap-tree li {
+            float: left;
+            text-align: center;
+            list-style-type: none;
+            position: relative;
+            padding: 20px 5px 0 5px;
+            transition: all 0.5s;
+        }
+        /* We use ::before and ::after to draw the connectors */
+        .mindmap-tree li::before, .mindmap-tree li::after{
+            content: '';
+            position: absolute; top: 0; right: 50%;
+            border-top: 2px solid #6b7280; /* border-gray-500 */
+            width: 50%; height: 20px;
+        }
+        .mindmap-tree li::after{
+            right: auto; left: 50%;
+            border-left: 2px solid #6b7280; /* border-gray-500 */
+        }
+        /* We need to remove left-right connectors from elements without any siblings */
+        .mindmap-tree li:only-child::after, .mindmap-tree li:only-child::before {
+            display: none;
+        }
+        /* Remove space from the top of single children */
+        .mindmap-tree li:only-child{ padding-top: 0; }
+        /* Remove left connector from first child and right connector from last child */
+        .mindmap-tree li:first-child::before, .mindmap-tree li:last-child::after{
+            border: 0 none;
+        }
+        /* Adding back the vertical connector to the last child */
+        .mindmap-tree li:last-child::before{
+            border-right: 2px solid #6b7280; /* border-gray-500 */
+            border-radius: 0 5px 0 0;
+        }
+        .mindmap-tree li:first-child::after{
+            border-radius: 5px 0 0 0;
+        }
+        /* Time to add downward connectors from parents */
+        .mindmap-tree ul ul::before{
+            content: '';
+            position: absolute; top: 0; left: 50%;
+            border-left: 2px solid #6b7280; /* border-gray-500 */
+            width: 0; height: 20px;
+        }
+        .mindmap-tree li div{
+            border: 2px solid #4f46e5; /* border-indigo-600 */
+            padding: 8px 16px;
+            text-decoration: none;
+            color: #e5e7eb; /* text-gray-200 */
+            background-color: #374151; /* bg-gray-700 */
+            font-family: monospace;
+            display: inline-block;
+            border-radius: 8px;
+            transition: all 0.5s;
+        }
+        
+        /* Print-specific styles */
+        @media print {
+            body {
+                background-color: white !important;
+                color: black !important;
+            }
+            header, .no-print {
+                display: none !important;
+            }
+            main {
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .printable-area {
+                background-color: white !important;
+                color: black !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                padding: 1rem !important;
+            }
+            .printable-area h2, .printable-area h3, .printable-area p, .printable-area span, .printable-area div, .printable-area td, .printable-area th {
+                color: black !important;
+            }
+            .printable-area .bg-gray-700, .printable-area .bg-gray-700\/50 {
+                background-color: #f3f4f6 !important;
+            }
+            .printable-area .bg-indigo-600 {
+                background-color: #6b7280 !important;
+            }
+            .printable-area .border-gray-700 {
+                border-color: #d1d5db !important;
+            }
+            .printable-area table {
+                width: 100%;
+                border-collapse: collapse;
+            }
+            .printable-area th, .printable-area td {
+                border: 1px solid #d1d5db;
+                padding: 8px;
+                text-align: left;
+            }
+            .printable-area th {
+                background-color: #e5e7eb;
+            }
+            .print-hide-right-panel {
+                grid-template-columns: 1fr !important;
+            }
+             .print-hide-right-panel > div:last-child {
+                display: none;
+            }
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body>
+    <div id="root"></div>
+    <script type="importmap">
+{
+  "imports": {
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.25.0",
+    "react-dropzone": "https://aistudiocdn.com/react-dropzone@^14.3.8",
+    "xlsx": "https://aistudiocdn.com/xlsx@^0.18.5"
+  }
+}
+</script>
+    <!-- Add new libraries for PDF and DOCX processing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.18/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+    <script>
+        // Set worker source for pdf.js to avoid errors
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js`;
+        }
+    </script>
+    <script type="module" src="/index.tsx"></script>
+</body>
+</html>
